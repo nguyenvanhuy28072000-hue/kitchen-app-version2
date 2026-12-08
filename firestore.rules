@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function member(s) { return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.storeId == s && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin','staff']; }
+  function admin(s) { return member(s) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'; }
+  match /users/{uid} { allow read: if request.auth != null && request.auth.uid == uid; allow write: if false; }
+  match /courses/{id} { allow read: if member('legacy'); allow write: if admin('legacy'); }
+  match /orders/{id} { allow read, write: if member('legacy'); }
+  match /completedOrders/{id} { allow read, write: if member('legacy'); }
+  match /stores/{store}/courses/{id} { allow read: if member(store); allow write: if admin(store); }
+  match /stores/{store}/orders/{id} { allow read, write: if member(store); }
+  match /stores/{store}/completedOrders/{id} { allow read, write: if member(store); }
+ }
+}

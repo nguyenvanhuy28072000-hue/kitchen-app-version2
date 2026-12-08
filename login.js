@@ -5,6 +5,7 @@ const button =
 document.getElementById("loginButton");
 
 function login() {
+    if(button.disabled) return;
 
     //----------------------------------
     // 入力されたメールアドレス取得

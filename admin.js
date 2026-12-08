@@ -7,15 +7,16 @@
 // 現在編集中の料理一覧
 //----------------------------------
 let currentDishes = [];
+const safe = v => String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
 // Firestore coursesコレクション
-const courseRef = window.db.collection("courses");
+let courseRef;
 
 //==================================================
 // ログイン確認
 //==================================================
 
 // Firebaseのログイン状態を監視
-firebase.auth().onAuthStateChanged(user => {
+firebase.auth().onAuthStateChanged(async user => {
 
     // ログインしていない場合
     if (!user) {
@@ -28,7 +29,7 @@ firebase.auth().onAuthStateChanged(user => {
     }
 
     // ログイン済みならコース一覧を取得
-    loadCourses();
+    try { const p = (await db.collection("users").doc(user.uid).get()).data(); if (!p || p.role !== "admin" || !p.storeId) throw Error("管理者権限が必要です"); courseRef = (p.storeId === "legacy" ? db : db.collection("stores").doc(p.storeId)).collection("courses"); loadCourses(); } catch(e) { alert(e.message); location.href="index.html"; }
 
 });
 
@@ -58,8 +59,8 @@ function loadCourses(){
         snapshot.forEach(doc=>{
 
             select.innerHTML += `
-                <option value="${doc.id}">
-                    ${doc.id}
+                <option value="${safe(doc.id)}">
+                    ${safe(doc.id)}
                 </option>
             `;
 
@@ -175,6 +176,7 @@ function saveCourse(){
     // Firestore更新
     //----------------------------------
 
+    if(!Number.isInteger(duration)||duration<1||!currentDishes.length||currentDishes.some(d=>!d.trim())) return alert("時間と料理を確認してください");
     courseRef
     .doc(id)
     .update({
@@ -203,7 +205,7 @@ function saveCourse(){
 // コース追加
 //==================================================
 
-function addCourse(){
+async function addCourse(){
 
     //----------------------------------
     // コース名入力
@@ -212,7 +214,8 @@ function addCourse(){
     const name =
         prompt("新しいコース名");
 
-    if(!name) return;
+    if(!name || name.includes("/")) return;
+    if((await courseRef.doc(name).get()).exists) return alert("同名コースがあります");
 
     //----------------------------------
     // Firestoreへ追加
@@ -299,7 +302,7 @@ function deleteCourse(){
 // コース名変更
 //==================================================
 
-function renameCourse(){
+async function renameCourse(){
 
     //----------------------------------
     // 現在のコース名
@@ -315,7 +318,8 @@ function renameCourse(){
     const newName =
         prompt("新しいコース名");
 
-    if(!newName) return;
+    if(!newName || newName.includes("/")) return;
+    if((await courseRef.doc(newName).get()).exists) return alert("同名コースがあります");
     if(newName === oldName){
 
     alert("同じ名前です");
@@ -391,9 +395,10 @@ function renderDishList(){
 
             <input
                 type="text"
-                value="${dish}"
+                value="${safe(dish)}"
                 onchange="changeDish(${index},this.value)">
 
+            <button type="button" onclick="moveDish(${index},-1)">▲</button><button type="button" onclick="moveDish(${index},1)">▼</button>
             <button
                 type="button"
                 onclick="deleteDish(${index})">
@@ -539,3 +544,4 @@ window.dropDish = dropDish;
 window.addDish = addDish;
 window.deleteDish = deleteDish;
 window.changeDish = changeDish;
+function moveDish(i,delta){const j=i+delta;if(j<0||j>=currentDishes.length)return;[currentDishes[i],currentDishes[j]]=[currentDishes[j],currentDishes[i]];renderDishList();}
